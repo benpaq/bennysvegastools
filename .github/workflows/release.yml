@@ -1,10 +1,18 @@
-# Builds the installer and publishes it as a GitHub Release whenever a tag like v1.2.3 is pushed.
+# Builds the installer and publishes it as a GitHub Release.
+# Two ways to start it:
+#   - push a tag like v1.2.3
+#   - Actions tab > Release > Run workflow, and type a version like 1.2.3 (the tag is created for you)
 # The companion app checks this repo's "latest release" for updates.
 name: Release
 
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release, like 1.2.3 (add -beta.1 for a test release the app ignores)"
+        required: true
 
 permissions:
   contents: write
@@ -23,11 +31,16 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Read version from tag
+      - name: Read version
         shell: pwsh
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
-          $v = "${{ github.ref_name }}".TrimStart('v')
+          if ("${{ github.event_name }}" -eq "workflow_dispatch") { $v = $env:INPUT_VERSION.Trim().TrimStart('v') }
+          else { $v = "${{ github.ref_name }}".TrimStart('v') }
+          if ($v -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$') { throw "Version '$v' should look like 1.2.3 or 1.2.3-beta.1" }
           "VERSION=$v" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "TAG=v$v" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Build tools and generate installer file list
         run: python build/gen_tools_iss.py --build
@@ -55,4 +68,4 @@ jobs:
           $exe = "dist\BennysVegasToolsSetup-$env:VERSION.exe"
           $extra = @()
           if ($env:VERSION -like "*-*") { $extra += "--prerelease" }
-          gh release create "${{ github.ref_name }}" $exe --title "v$env:VERSION" --generate-notes @extra
+          gh release create $env:TAG $exe --target "${{ github.sha }}" --title "v$env:VERSION" --generate-notes @extra
