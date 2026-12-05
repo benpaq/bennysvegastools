@@ -5,6 +5,8 @@ A Windows installer plus a small companion app for my VEGAS Pro editing tools.
 - **Installer** (`BennysVegasToolsSetup-x.y.z.exe`): per-user, no admin prompt. Puts VEGAS scripts in
   `Documents\Vegas Script Menu\` (VEGAS shows them under **Tools > Scripting**) and the app plus any tool
   helpers in `%LOCALAPPDATA%\BennysVegasTools\`.
+- **Premiere Pro panel**: the same tools for Premiere (**Window > Extensions > Benny's Tools**), installed to
+  `%APPDATA%\Adobe\CEP\extensions\`. See [tools/PremiereTools](tools/PremiereTools/README.md).
 - **Companion app**: lists the installed tools, checks GitHub for a newer release every time it opens,
   and has a **Check for updates** button. Updating downloads the new installer, runs it silently, and
   reopens the app.

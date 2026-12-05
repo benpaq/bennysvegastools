@@ -1,0 +1,10 @@
+{
+  "id": "PremiereTools",
+  "name": "Benny's Tools for Premiere Pro",
+  "version": "1.0.0",
+  "description": "Premiere Pro panel (Window > Extensions > Benny's Tools) with Face Track, Facecam Layout, Auto Switch Multicam and Auto Captions.",
+  "cep": { "folder": "extension", "bundleId": "com.benpaq.bennystools" },
+  "files": [
+    { "source": "../AutoCaptions/helper/transcribe_words.py", "dest": "{userappdata}\\Adobe\\CEP\\extensions\\com.benpaq.bennystools\\helper" }
+  ]
+}
