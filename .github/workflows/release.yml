@@ -65,7 +65,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $exe = "dist\BennysVegasToolsSetup-$env:VERSION.exe"
+          $exe = "dist\BennysVegasToolsSetup.exe"
           $extra = @()
           if ($env:VERSION -like "*-*") { $extra += "--prerelease" }
           gh release create $env:TAG $exe --target "${{ github.sha }}" --title "v$env:VERSION" --generate-notes @extra

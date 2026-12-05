@@ -2,7 +2,7 @@
 
 A Windows installer plus a small companion app for my VEGAS Pro editing tools.
 
-- **Installer** (`BennysVegasToolsSetup-x.y.z.exe`): per-user, no admin prompt. Puts VEGAS scripts in
+- **Installer** (`BennysVegasToolsSetup.exe`, also listed on downloads.armeniabot.com): per-user, no admin prompt. Puts VEGAS scripts in
   `Documents\Vegas Script Menu\` (VEGAS shows them under **Tools > Scripting**) and the app plus any tool
   helpers in `%LOCALAPPDATA%\BennysVegasTools\`.
 - **Companion app**: lists the installed tools, checks GitHub for a newer release every time it opens,
@@ -26,7 +26,7 @@ tools/<ToolId>/      one folder per tool, see tools/README.md
 3. Start the release, either way works:
    - On GitHub: **Actions > Release > Run workflow**, type the version (like `0.1.0`), click **Run workflow**.
    - Or from git: `git tag v0.1.0` then `git push origin v0.1.0`.
-4. GitHub Actions builds the installer and creates a Release with `BennysVegasToolsSetup-0.1.0.exe`
+4. GitHub Actions builds the installer and creates a Release with `BennysVegasToolsSetup.exe`
    attached (watch it in the repo's **Actions** tab, about 3 to 5 minutes).
 
 Every copy of the app sees the new release the next time it opens. Tags with a dash (`v0.2.0-beta`) are

@@ -16,4 +16,4 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$Version" installer\BennysVegasTools.iss
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-Write-Host "Done: dist\BennysVegasToolsSetup-$Version.exe"
+Write-Host "Done: dist\BennysVegasToolsSetup.exe"
