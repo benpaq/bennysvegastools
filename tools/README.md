@@ -36,6 +36,7 @@ Real example: [FaceTrack/tool.json](FaceTrack/tool.json)
 | `description` | no | Shown in the app's tool list. |
 | `scripts` | no | Globs (relative to the tool folder). Matching files go to `Documents\Vegas Script Menu\`, where VEGAS lists them under **Tools > Scripting**. Script file names must be unique across all tools. |
 | `helper` | no | A folder whose contents go to `%LOCALAPPDATA%\BennysVegasTools\<id>\`. A script finds it with `Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BennysVegasTools", "<id>")`. |
+| `cep` | no | A Premiere Pro (CEP) panel: `{"folder": "extension", "bundleId": "com.you.tool"}`. The folder (it needs `CSXS/manifest.xml`) goes to `%APPDATA%\Adobe\CEP\extensions\<bundleId>\`, and the installer sets `PlayerDebugMode=1` so Premiere loads it. See [PremiereTools](PremiereTools/README.md). |
 | `files` | no | Anything else: `[{"source": "glob", "dest": "{app}\\FaceTrack\\models"}]`. `dest` uses Inno Setup constants (`{app}` is `%LOCALAPPDATA%\BennysVegasTools`). |
 | `build` | no | Shell commands run inside the tool folder on the release build (Windows) before packaging, e.g. PyInstaller for a Python helper. |
 
