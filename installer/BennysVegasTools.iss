@@ -51,6 +51,7 @@ Source: "..\app\bin\Release\net48\*"; DestDir: "{app}"; Excludes: "*.pdb,*.xml";
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"
+Name: "{autoprograms}\Sync Lav Mics"; Filename: "{app}\{#AppExe}"; Parameters: "--sync-mics"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
 
 [Run]

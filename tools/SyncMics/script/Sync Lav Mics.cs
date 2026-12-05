@@ -45,7 +45,9 @@ using System.IO;
 using System.Reflection;
 using System.Text;
 using System.Windows.Forms;
+#if !SYNCMICS_APP
 using ScriptPortal.Vegas;
+#endif
 
 public class EntryPoint
 {
@@ -61,6 +63,8 @@ public class EntryPoint
         public bool FixDrift = true;
         public bool FixPolarity = true;
         public bool PerTalker = true;
+        public bool Duck = true;
+        public double DuckDb = 10;
         public string ReferenceTrackName = "";
 
         static string FilePath()
@@ -85,6 +89,8 @@ public class EntryPoint
                     else if (k == "drift") o.FixDrift = v == "1";
                     else if (k == "polarity") o.FixPolarity = v == "1";
                     else if (k == "pertalker") o.PerTalker = v == "1";
+                    else if (k == "duck") o.Duck = v == "1";
+                    else if (k == "duckdb" && double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out d)) o.DuckDb = d;
                 }
             }
             catch (Exception) { }
@@ -100,12 +106,15 @@ public class EntryPoint
                     "search=" + SearchSeconds.ToString(CultureInfo.InvariantCulture),
                     "drift=" + (FixDrift ? "1" : "0"),
                     "polarity=" + (FixPolarity ? "1" : "0"),
-                    "pertalker=" + (PerTalker ? "1" : "0") });
+                    "pertalker=" + (PerTalker ? "1" : "0"),
+                    "duck=" + (Duck ? "1" : "0"),
+                    "duckdb=" + DuckDb.ToString(CultureInfo.InvariantCulture) });
             }
             catch (Exception) { }
         }
     }
 
+#if !SYNCMICS_APP
     // ===================================================================
     // Entry
     // ===================================================================
@@ -191,12 +200,24 @@ public class EntryPoint
         {
             using (new UndoBlock(Title))
             {
+                bool duckRef = opt.Duck && tracks.Count == 2;
                 foreach (var kv in plans)
                 {
-                    string warn = Apply(kv.Key, kv.Value);
+                    Plan p = kv.Value;
+                    double from = Sec(kv.Key.Start), to = from + Sec(kv.Key.Length);
+                    Track bTrack = kv.Key.Track;
+                    string warn = Apply(kv.Key, p);
                     if (warn != null) report.AppendLine("  Note: " + warn);
+                    if (p.DuckB != null)
+                    {
+                        string w2 = ApplyDuck(bTrack, p.DuckB, p, from, to);
+                        if (w2 == null && duckRef) w2 = ApplyDuck(refTrack, p.DuckA, p, from, to);
+                        if (w2 != null) report.AppendLine("  Note: " + w2);
+                    }
                     applied++;
                 }
+                if (opt.Duck && !duckRef)
+                    report.AppendLine("Note: with more than two mic tracks only the synced mics are lowered, not the reference.");
             }
             try { vegas.UpdateUI(); } catch (Exception) { }
         }
@@ -238,6 +259,7 @@ public class EntryPoint
         return best;
     }
 
+#endif
     // ===================================================================
     // Per-event analysis -> Plan (all in media time, so it's independent of
     // where the events currently sit)
@@ -253,8 +275,13 @@ public class EntryPoint
         public bool Invert;            // B's final Invert Phase state
         public List<Segment> Segments; // null = single offset over the whole event
         public string Summary;
+        // "lower the mic that isn't talking": gain in dB per DuckStep seconds of
+        // reference media time from DuckT0, for the reference (DuckA) and this mic (DuckB)
+        public double DuckT0, DuckStep;
+        public double[] DuckA, DuckB;
         // reference event mapping timeline <-> reference media
         public double RefStart, RefOffset, RefRate;
+        public double RefSeconds;      // file mode: length of the reference recording
     }
 
     internal sealed class Segment
@@ -264,6 +291,175 @@ public class EntryPoint
         public int Talker;             // 0 = reference mic's person, 1 = other
     }
 
+    internal static string Describe(AlignResult res, double movedMs, Options opt, double dur)
+    {
+        var sum = new StringBuilder();
+        sum.AppendFormat(CultureInfo.InvariantCulture, "moved {0:0.00} ms {1}", Math.Abs(movedMs), movedMs >= 0 ? "later" : "earlier");
+        if (res.Segments != null)
+        {
+            double gap = (res.CA - res.CB) * 1000.0;
+            sum.AppendFormat(CultureInfo.InvariantCulture,
+                "; two talkers found (each voice reaches the other lav about {0:0.00} ms late, ~{1:0} cm), lined up per talker with {2} cut{3} at quiet spots",
+                Math.Abs(gap) / 2, Math.Abs(gap) / 2 * 34.3, Math.Max(0, res.Segments.Count - 1), res.Segments.Count == 2 ? "" : "s");
+        }
+        if (opt.FixDrift)
+        {
+            double driftMs = res.Slope * dur * 1000.0;
+            if (res.Slope != 0)
+                sum.AppendFormat(CultureInfo.InvariantCulture, "; drift {0:+0.0;-0.0} ppm ({1:0.0} ms over the take) corrected", res.Slope * 1e6, Math.Abs(driftMs));
+            else sum.Append("; no drift");
+        }
+        if (res.Inverted) sum.Append(opt.FixPolarity ? "; polarity flipped" : "; polarity looks inverted (not changed)");
+        if (opt.Duck && opt.DuckDb > 0)
+            sum.AppendFormat(CultureInfo.InvariantCulture, "; whichever mic isn't being talked into is lowered {0:0} dB", opt.DuckDb);
+        sum.AppendFormat(CultureInfo.InvariantCulture, ". Locked on in {0} of {1} stretches, accuracy about {2:0.000} ms.",
+            res.GoodWindows, res.TotalWindows, Math.Max(res.SpreadMs, 0.001));
+        return sum.ToString();
+    }
+
+    // ===================================================================
+    // File mode (used by the companion app for Audition and other editors):
+    // measure two WAV files that were recorded at the same time and write a
+    // copy of the second one that lines up with the first from sample 0.
+    // ===================================================================
+
+    // Both files are assumed to start at roughly the same moment (within
+    // opt.SearchSeconds).
+    internal static Plan AnalyseFiles(string refPath, string otherPath, Options opt, string ffmpeg, ProgressFn progress)
+    {
+        foreach (string f in new string[] { refPath, otherPath })
+            if (!IsWavFile(f)) throw new Exception(Path.GetFileName(f) + " isn't a WAV file.");
+        double aDur, bDur;
+        using (var fs = new FileStream(refPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) aDur = WavInfo.Read(fs).Seconds;
+        using (var fs = new FileStream(otherPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) bDur = WavInfo.Read(fs).Seconds;
+        if (aDur < 5 || bDur < 5) throw new Exception("both recordings need to be at least 5 seconds long.");
+
+        var sa = new SourceInfo { Path = refPath, AudioStreamIndex = 0, Channels = ChanPick.Mix };
+        var sb = new SourceInfo { Path = otherPath, AudioStreamIndex = 0, Channels = ChanPick.Mix };
+        double margin = opt.SearchSeconds + 1.0 + 0.0003 * aDur;
+        if (progress != null) progress(0);
+        Sig A = ReadAudio(sa, 0, aDur, ffmpeg);
+        Sig B = ReadAudio(sb, -margin, aDur + 2 * margin, ffmpeg);
+        AlignResult res = Aligner.Analyse(A, B, 0, aDur, 0, 1, opt.SearchSeconds, opt.FixDrift, opt.PerTalker, progress);
+        var plan = new Plan
+        {
+            A0 = res.A0, Slope = res.Slope, C = res.C, Segments = res.Segments,
+            RefStart = 0, RefOffset = 0, RefRate = 1,
+            Invert = opt.FixPolarity && res.Inverted,
+            RefSeconds = aDur
+        };
+        if (opt.Duck && opt.DuckDb > 0)
+        {
+            Aligner.Duck(A, B, 0, aDur, res, opt.DuckDb, out plan.DuckA, out plan.DuckB);
+            plan.DuckT0 = 0; plan.DuckStep = 0.01;
+        }
+        plan.Summary = Describe(res, -res.C * 1000.0, opt, aDur);
+        return plan;
+    }
+
+    // Writes otherPath re-timed by the plan: output sample n is the reference's
+    // time n / rate. Same sample rate, channels and format as the input (8-bit
+    // becomes 16-bit), as long as the reference. Talker changes get a 20 ms
+    // crossfade; drift is fixed by high-quality resampling.
+    internal static void WriteSynced(string otherPath, string outPath, Plan p, ProgressFn progress)
+    {
+        using (var fs = new FileStream(otherPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 1 << 16))
+        {
+            WavInfo w = WavInfo.Read(fs);
+            int sr = w.SampleRate, nch = w.Channels;
+            int bits = w.Format == 3 ? w.Bits : Math.Max(16, w.Bits);
+            int fmt = w.Format == 3 ? 3 : 1;
+            long outFrames = (long)Math.Round(p.RefSeconds * sr);
+            long dataBytes = outFrames * nch * (bits / 8);
+            if (dataBytes > uint.MaxValue - 100) throw new Exception("the synced file would be over 4 GB.");
+
+            const int Ph = 1024, Half = 24;
+            double[] table = SincTable(Half, 0.48, Ph);
+            const double Xf = 0.02;   // crossfade length (s)
+            double sign = p.Invert ? -1 : 1;
+            var segs = p.Segments;
+
+            using (var os = new FileStream(outPath, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16))
+            {
+                var bw = new BinaryWriter(os);
+                bw.Write(Encoding.ASCII.GetBytes("RIFF")); bw.Write((uint)(36 + dataBytes)); bw.Write(Encoding.ASCII.GetBytes("WAVE"));
+                bw.Write(Encoding.ASCII.GetBytes("fmt ")); bw.Write(16u); bw.Write((ushort)fmt); bw.Write((ushort)nch);
+                bw.Write(sr); bw.Write(sr * nch * (bits / 8)); bw.Write((ushort)(nch * (bits / 8))); bw.Write((ushort)bits);
+                bw.Write(Encoding.ASCII.GetBytes("data")); bw.Write((uint)dataBytes);
+
+                const int Block = 16384;
+                var outBuf = new byte[Block * nch * (bits / 8)];
+                int si = 0;
+                for (long n0 = 0; n0 < outFrames; n0 += Block)
+                {
+                    int cnt = (int)Math.Min(Block, outFrames - n0);
+                    double t0 = n0 / (double)sr, t1 = (n0 + cnt) / (double)sr;
+                    // B range needed for this block, over every offset in use nearby
+                    double cMin = p.C, cMax = p.C;
+                    if (segs != null) { cMin = double.MaxValue; cMax = double.MinValue; foreach (var sg in segs) { cMin = Math.Min(cMin, sg.C); cMax = Math.Max(cMax, sg.C); } }
+                    double bLo = p.A0 + cMin + (1 + p.Slope) * (t0 - p.A0), bHi = p.A0 + cMax + (1 + p.Slope) * (t1 - p.A0);
+                    long first = (long)Math.Floor(bLo * sr) - Half - 2;
+                    long last = (long)Math.Ceiling(bHi * sr) + Half + 2;
+                    float[] x = w.ReadFrames(fs, first, (int)(last - first), -4);
+                    int o = 0;
+                    for (int k = 0; k < cnt; k++)
+                    {
+                        double t = (n0 + k) / (double)sr;
+                        // offset(s) at t, with a crossfade around talker changes
+                        double c1 = p.C, c2 = p.C, mix = 0;
+                        if (segs != null)
+                        {
+                            while (si < segs.Count - 1 && t >= segs[si].AEnd + Xf / 2) si++;
+                            c1 = segs[si].C; c2 = c1;
+                            if (si < segs.Count - 1 && t > segs[si].AEnd - Xf / 2)
+                            {
+                                c2 = segs[si + 1].C;
+                                mix = (t - (segs[si].AEnd - Xf / 2)) / Xf;
+                            }
+                        }
+                        double gain = Aligner.DuckGain(p.DuckB, p.DuckT0, p.DuckStep, t);
+                        double xp1 = (p.A0 + c1 + (1 + p.Slope) * (t - p.A0)) * sr - first;
+                        double xp2 = (p.A0 + c2 + (1 + p.Slope) * (t - p.A0)) * sr - first;
+                        for (int ch = 0; ch < nch; ch++)
+                        {
+                            double v = Interp(x, nch, ch, xp1, Half, table, Ph);
+                            if (mix > 0) v = v * (1 - mix) + Interp(x, nch, ch, xp2, Half, table, Ph) * mix;
+                            v *= sign * gain;
+                            o = PutSample(outBuf, o, v, bits, fmt);
+                        }
+                    }
+                    os.Write(outBuf, 0, o);
+                    if (progress != null) progress((n0 + cnt) / (double)outFrames);
+                }
+            }
+        }
+    }
+
+    // The reference with only the "lower when not talking" gain applied.
+    internal static void WriteDuckedReference(string refPath, string outPath, Plan p, ProgressFn progress)
+    {
+        var id = new Plan { A0 = 0, C = 0, Slope = 0, Invert = false, RefSeconds = p.RefSeconds,
+                            DuckB = p.DuckA, DuckT0 = p.DuckT0, DuckStep = p.DuckStep };
+        WriteSynced(refPath, outPath, id, progress);
+    }
+
+    private static int PutSample(byte[] b, int o, double v, int bits, int fmt)
+    {
+        if (fmt == 3)
+        {
+            byte[] d = bits == 32 ? BitConverter.GetBytes((float)v) : BitConverter.GetBytes(v);
+            Array.Copy(d, 0, b, o, d.Length);
+            return o + d.Length;
+        }
+        v = Math.Max(-1.0, Math.Min(1.0, v));
+        if (bits == 16) { int s = (int)Math.Round(v * 32767); b[o] = (byte)s; b[o + 1] = (byte)(s >> 8); return o + 2; }
+        if (bits == 24) { int s = (int)Math.Round(v * 8388607); b[o] = (byte)s; b[o + 1] = (byte)(s >> 8); b[o + 2] = (byte)(s >> 16); return o + 3; }
+        int s32 = (int)Math.Max(int.MinValue, Math.Min(int.MaxValue, Math.Round(v * 2147483647.0)));
+        b[o] = (byte)s32; b[o + 1] = (byte)(s32 >> 8); b[o + 2] = (byte)(s32 >> 16); b[o + 3] = (byte)(s32 >> 24);
+        return o + 4;
+    }
+
+#if !SYNCMICS_APP
     private Plan Analyse(AudioEvent a, AudioEvent b, Options opt, string ffmpeg, ProgressForm prog, int done, int total)
     {
         SourceInfo sa = Source(a, ffmpeg), sb = Source(b, ffmpeg);
@@ -291,32 +487,18 @@ public class EntryPoint
             A0 = res.A0, Slope = res.Slope, C = res.C, Segments = res.Segments,
             RefStart = as_, RefOffset = aOff, RefRate = rA
         };
+        if (opt.Duck && opt.DuckDb > 0)
+        {
+            Aligner.Duck(A, B, aFrom, aTo, res, opt.DuckDb, out plan.DuckA, out plan.DuckB);
+            plan.DuckT0 = aFrom; plan.DuckStep = 0.01;
+        }
 
         // the files' measured polarity relation is fixed; the events' Invert
         // Phase switches must differ exactly when the files are inverted
         plan.Invert = opt.FixPolarity ? (GetInvert(a) ^ res.Inverted) : GetInvert(b);
 
         double movedMs = ((bOff + (t0 - bs) * rB) - (aFrom + res.C)) * 1000.0;
-        var sum = new StringBuilder();
-        sum.AppendFormat(CultureInfo.InvariantCulture, "moved {0:0.00} ms {1}", Math.Abs(movedMs), movedMs >= 0 ? "later" : "earlier");
-        if (res.Segments != null)
-        {
-            double gap = (res.CA - res.CB) * 1000.0;
-            sum.AppendFormat(CultureInfo.InvariantCulture,
-                "; two talkers found (each voice reaches the other lav about {0:0.00} ms late, ~{1:0} cm), lined up per talker with {2} cut{3} at quiet spots",
-                Math.Abs(gap) / 2, Math.Abs(gap) / 2 * 34.3, Math.Max(0, res.Segments.Count - 1), res.Segments.Count == 2 ? "" : "s");
-        }
-        if (opt.FixDrift)
-        {
-            double driftMs = res.Slope * (aTo - aFrom) * 1000.0;
-            if (res.Slope != 0)
-                sum.AppendFormat(CultureInfo.InvariantCulture, "; drift {0:+0.0;-0.0} ppm ({1:0.0} ms over the take) corrected", res.Slope * 1e6, Math.Abs(driftMs));
-            else sum.Append("; no drift");
-        }
-        if (res.Inverted) sum.Append(opt.FixPolarity ? "; polarity flipped" : "; polarity looks inverted (not changed)");
-        sum.AppendFormat(CultureInfo.InvariantCulture, ". Locked on in {0} of {1} stretches, accuracy about {2:0.000} ms.",
-            res.GoodWindows, res.TotalWindows, Math.Max(res.SpreadMs, 0.001));
-        plan.Summary = sum.ToString();
+        plan.Summary = Describe(res, movedMs, opt, aTo - aFrom);
         return plan;
     }
 
@@ -434,6 +616,67 @@ public class EntryPoint
         return warn.Count == 0 ? null : string.Join(" ", warn.ToArray());
     }
 
+#endif
+#if !SYNCMICS_APP
+    // Writes the "lower the mic that isn't talking" gain as volume envelope
+    // points on the track over [from, to] (timeline seconds). Points the
+    // track's volume envelope already had in that range are replaced.
+    internal static string ApplyDuck(Track track, double[] db, Plan p, double from, double to)
+    {
+        try
+        {
+            Envelope env = null;
+            foreach (Envelope e in track.Envelopes) if (e.Type == EnvelopeType.Volume) { env = e; break; }
+            if (env == null) { env = new Envelope(EnvelopeType.Volume); track.Envelopes.Add(env); }
+            double baseGain = 1.0;
+            try
+            {
+                MethodInfo va = env.GetType().GetMethod("ValueAt", new Type[] { typeof(Timecode) });
+                if (va != null) baseGain = Convert.ToDouble(va.Invoke(env, new object[] { Tc(from) }));
+            }
+            catch (Exception) { }
+            if (baseGain <= 0 || double.IsNaN(baseGain)) baseGain = 1.0;
+
+            var old = new List<EnvelopePoint>();
+            foreach (EnvelopePoint pt in env.Points)
+            {
+                double x = Sec(pt.X);
+                if (x >= from - 1e-6 && x <= to + 1e-6) old.Add(pt);
+            }
+            foreach (EnvelopePoint pt in old) { try { env.Points.Remove(pt); } catch (Exception) { } }
+
+            // breakpoints of the piecewise-linear gain curve, mapped to the timeline
+            var xs = new List<double>(); var ys = new List<double>();
+            xs.Add(from); ys.Add(baseGain * Aligner.DuckGain(db, p.DuckT0, p.DuckStep, p.RefOffset + (from - p.RefStart) * p.RefRate));
+            for (int i = 1; i < db.Length - 1; i++)
+            {
+                double d1 = db[i] - db[i - 1], d2 = db[i + 1] - db[i];
+                if (Math.Abs(d1 - d2) < 1e-9) continue;
+                double t = p.RefStart + (p.DuckT0 + i * p.DuckStep - p.RefOffset) / p.RefRate;
+                if (t <= from + 0.001 || t >= to - 0.001) continue;
+                xs.Add(t); ys.Add(baseGain * Math.Pow(10, db[i] / 20));
+            }
+            xs.Add(to); ys.Add(baseGain);
+            int failed = 0;
+            for (int i = 0; i < xs.Count; i++)
+            {
+                try
+                {
+                    var pt = new EnvelopePoint(Tc(xs[i]), ys[i]);
+                    env.Points.Add(pt);
+                    pt.Curve = CurveType.Linear;
+                }
+                catch (Exception) { failed++; }
+            }
+            return failed > 2 ? "some volume envelope points couldn't be added on " + TrackLabel(track) + "." : null;
+        }
+        catch (Exception ex)
+        {
+            return "couldn't lower the quiet mic on " + TrackLabel(track) + " (" + ex.Message + ").";
+        }
+    }
+#endif
+
     // ===================================================================
     // Reading audio from the source files (mono, 16 kHz, 16-bit)
     // ===================================================================
@@ -453,6 +696,7 @@ public class EntryPoint
         public int Length { get { return D.Length; } }
     }
 
+#if !SYNCMICS_APP
     private static SourceInfo Source(AudioEvent ae, string ffmpeg)
     {
         Take take = ae.ActiveTake;
@@ -503,6 +747,7 @@ public class EntryPoint
         return 0;
     }
 
+#endif
     internal static bool IsWavFile(string path)
     {
         try
@@ -612,75 +857,121 @@ public class EntryPoint
     }
 
     // Native WAV reader (used when ffmpeg isn't available): decode, mix to
-    // mono, and resample to 16 kHz with a windowed-sinc low-pass interpolator.
+    // mono, and resample to 16 kHz with a windowed-sinc low-pass interpolator,
+    // a block at a time so long takes don't need gigabytes of memory.
     private static void ReadWav(SourceInfo s, double start, double dur, ShortBuffer outBuf)
     {
         using (var fs = new FileStream(s.Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 1 << 16))
         {
-            int channels, sr, bits, fmt; long dataStart, dataLen;
-            ParseWavHeader(fs, out channels, out sr, out bits, out fmt, out dataStart, out dataLen);
-            int bps = bits / 8, frameBytes = bps * channels;
-            long totalFrames = dataLen / frameBytes;
-            double ratio = sr / (double)SR;                   // input samples per output sample
-            int half = (int)Math.Ceiling(12 * Math.Max(1.0, ratio));   // kernel half-width (input samples)
-            double cutoff = 0.47 / Math.Max(1.0, ratio);       // cycles per input sample
-            long first = (long)Math.Floor(start * sr) - half;
-            long last = (long)Math.Ceiling((start + dur) * sr) + half;
-            long n = last - first;
-            if (n > int.MaxValue / 2) throw new Exception("this WAV is too long to read without ffmpeg.");
-            var x = new float[n];
-            int cFirst = 0, cLast = channels - 1;
-            if (channels >= 2 && s.Channels == ChanPick.LeftOnly) cLast = 0;
-            if (channels >= 2 && s.Channels == ChanPick.RightOnly) { cFirst = 1; cLast = 1; }
-            double norm = 1.0 / (cLast - cFirst + 1);
-            long from = Math.Max(0, first), to = Math.Min(totalFrames, last);
-            if (to > from)
+            WavInfo w = WavInfo.Read(fs);
+            int sr = w.SampleRate;
+            double ratio = sr / (double)SR;                            // input samples per output sample
+            int half = (int)Math.Ceiling(12 * Math.Max(1.0, ratio));  // kernel half-width (input samples)
+            double cutoff = 0.47 / Math.Max(1.0, ratio);              // cycles per input sample
+            const int Ph = 512;
+            var table = SincTable(half, cutoff, Ph);
+            int pick = s.Channels == ChanPick.LeftOnly ? -2 : s.Channels == ChanPick.RightOnly ? -3 : -1;
+            long outCount = (long)Math.Round(dur * SR);
+            const int Block = 32768;
+            for (long j0 = 0; j0 < outCount; j0 += Block)
             {
-                fs.Position = dataStart + from * frameBytes;
-                var buf = new byte[16384 * frameBytes];
-                long pos = from;
-                while (pos < to)
+                long j1 = Math.Min(outCount, j0 + Block);
+                long first = (long)Math.Floor((start + j0 / (double)SR) * sr) - half - 1;
+                long last = (long)Math.Ceiling((start + j1 / (double)SR) * sr) + half + 1;
+                float[] x = w.ReadFrames(fs, first, (int)(last - first), pick);
+                for (long j = j0; j < j1; j++)
                 {
-                    int want = (int)Math.Min(16384, to - pos);
-                    int got = fs.Read(buf, 0, want * frameBytes) / frameBytes;
-                    if (got <= 0) break;
-                    for (int f = 0; f < got; f++)
+                    double xp = (start + j / (double)SR) * sr - first;
+                    double acc = Interp(x, 1, 0, xp, half, table, Ph);
+                    int v = (int)Math.Round(acc * 32767.0);
+                    outBuf.Add((short)Math.Max(-32768, Math.Min(32767, v)));
+                }
+            }
+        }
+    }
+
+    // Hann-windowed sinc, sampled at Ph points per input sample.
+    internal static double[] SincTable(int half, double cutoff, int Ph)
+    {
+        var table = new double[half * Ph + 2];
+        for (int i = 0; i < table.Length; i++)
+        {
+            double t = i / (double)Ph;
+            double sinc = t == 0 ? 1 : Math.Sin(2 * Math.PI * cutoff * t) / (2 * Math.PI * cutoff * t);
+            double win = t >= half ? 0 : 0.5 + 0.5 * Math.Cos(Math.PI * t / half);
+            table[i] = 2 * cutoff * sinc * win;
+        }
+        return table;
+    }
+
+    // Value of interleaved signal x (channel ch of nch) at fractional frame xp.
+    internal static double Interp(float[] x, int nch, int ch, double xp, int half, double[] table, int Ph)
+    {
+        long ci = (long)Math.Floor(xp);
+        long frames = x.Length / nch;
+        double acc = 0;
+        for (long k = ci - half + 1; k <= ci + half; k++)
+        {
+            if (k < 0 || k >= frames) continue;
+            double tt = Math.Abs(k - xp) * Ph;
+            int ti = (int)tt;
+            if (ti >= table.Length - 1) continue;
+            double fr = tt - ti;
+            acc += x[k * nch + ch] * (table[ti] + (table[ti + 1] - table[ti]) * fr);
+        }
+        return acc;
+    }
+
+    internal sealed class WavInfo
+    {
+        public int Channels, SampleRate, Bits, Format;
+        public long DataStart, DataLen;
+        public long Frames { get { return DataLen / (Bits / 8 * Channels); } }
+        public double Seconds { get { return Frames / (double)SampleRate; } }
+
+        public static WavInfo Read(FileStream fs)
+        {
+            var w = new WavInfo();
+            ParseWavHeader(fs, out w.Channels, out w.SampleRate, out w.Bits, out w.Format, out w.DataStart, out w.DataLen);
+            return w;
+        }
+
+        // Frames [from, from+count) as floats; outside the file is silence.
+        // pick: -1 = mix to mono, -2 = left, -3 = right, -4 = all channels interleaved.
+        public float[] ReadFrames(FileStream fs, long from, int count, int pick)
+        {
+            int bps = Bits / 8, fb = bps * Channels;
+            int outCh = pick == -4 ? Channels : 1;
+            var r = new float[(long)count * outCh];
+            long a = Math.Max(0, from), b = Math.Min(Frames, from + count);
+            if (b <= a) return r;
+            int cFirst = 0, cLast = Channels - 1;
+            if (Channels >= 2 && pick == -2) cLast = 0;
+            if (Channels >= 2 && pick == -3) { cFirst = 1; cLast = 1; }
+            double norm = 1.0 / (cLast - cFirst + 1);
+            fs.Position = DataStart + a * fb;
+            var buf = new byte[16384 * fb];
+            long pos = a;
+            while (pos < b)
+            {
+                int want = (int)Math.Min(16384, b - pos);
+                int got = fs.Read(buf, 0, want * fb) / fb;
+                if (got <= 0) break;
+                for (int f = 0; f < got; f++)
+                {
+                    long o = pos - from + f;
+                    if (pick == -4)
+                        for (int c = 0; c < Channels; c++) r[o * outCh + c] = (float)DecodeSample(buf, f * fb + c * bps, Bits, Format);
+                    else
                     {
                         double sum = 0;
-                        for (int c = cFirst; c <= cLast; c++) sum += DecodeSample(buf, f * frameBytes + c * bps, bits, fmt);
-                        x[pos - first + f] = (float)(sum * norm);
+                        for (int c = cFirst; c <= cLast; c++) sum += DecodeSample(buf, f * fb + c * bps, Bits, Format);
+                        r[o] = (float)(sum * norm);
                     }
-                    pos += got;
                 }
+                pos += got;
             }
-            // table of the windowed sinc, 512 phases per input sample
-            const int Ph = 512;
-            var table = new double[half * Ph + 2];
-            for (int i = 0; i < table.Length; i++)
-            {
-                double t = i / (double)Ph;
-                double sinc = t == 0 ? 1 : Math.Sin(2 * Math.PI * cutoff * t) / (2 * Math.PI * cutoff * t);
-                double w = t >= half ? 0 : 0.5 + 0.5 * Math.Cos(Math.PI * t / half);
-                table[i] = 2 * cutoff * sinc * w;
-            }
-            long outCount = (long)Math.Round(dur * SR);
-            for (long j = 0; j < outCount; j++)
-            {
-                double xp = (start + j / (double)SR) * sr - first;   // position in x
-                long ci = (long)Math.Floor(xp);
-                double acc = 0;
-                for (long k = ci - half + 1; k <= ci + half; k++)
-                {
-                    if (k < 0 || k >= n) continue;
-                    double tt = Math.Abs(k - xp) * Ph;
-                    int ti = (int)tt;
-                    if (ti >= table.Length - 1) continue;
-                    double fr = tt - ti;
-                    acc += x[k] * (table[ti] + (table[ti + 1] - table[ti]) * fr);
-                }
-                int v = (int)Math.Round(acc * 32767.0);
-                outBuf.Add((short)Math.Max(-32768, Math.Min(32767, v)));
-            }
+            return r;
         }
     }
 
@@ -744,6 +1035,7 @@ public class EntryPoint
         public List<Segment> Segments;
         public int GoodWindows, TotalWindows;
         public double SpreadMs;
+        public double SpA, SpB, FlA, FlB;   // speech level / floor (dBFS) per mic
     }
 
     internal static class Aligner
@@ -841,13 +1133,15 @@ public class EntryPoint
             }
 
             // levels relative to each mic's speech level
+            // (digital silence, e.g. where one recorder hadn't started yet, is left out)
             var la = new List<double>(); var lb = new List<double>();
-            foreach (var w in wins) { la.Add(w.DbA); lb.Add(w.DbB); }
+            foreach (var w in wins) { if (w.DbA > -100) la.Add(w.DbA); if (w.DbB > -100) lb.Add(w.DbB); }
             double spA = Percentile(la, 0.9), spB = Percentile(lb, 0.9), flA = Percentile(la, 0.1), flB = Percentile(lb, 0.1);
             foreach (var w in wins)
             {
                 double ra = w.DbA - spA, rb = w.DbB - spB;
-                bool speech = (w.DbA > flA + 10 && ra > -25) || (w.DbB > flB + 10 && rb > -25);
+                bool speech = w.DbA > -100 && w.DbB > -100 &&
+                              ((w.DbA > flA + 10 && ra > -25) || (w.DbB > flB + 10 && rb > -25));
                 if (!speech) { w.Label = -1; w.Good = false; continue; }
                 w.Label = ra - rb > 4 ? 0 : rb - ra > 4 ? 1 : -1;
             }
@@ -857,7 +1151,7 @@ public class EntryPoint
             if (good.Count < 3)
                 throw new Exception("not enough clear speech in both mics to measure (" + good.Count + " usable seconds).");
 
-            var res = new AlignResult { A0 = aFrom, TotalWindows = wins.Count, GoodWindows = good.Count };
+            var res = new AlignResult { A0 = aFrom, TotalWindows = wins.Count, GoodWindows = good.Count, SpA = spA, SpB = spB, FlA = flA, FlB = flB };
 
             // polarity: majority sign of confident windows
             double negW = 0, allW = 0;
@@ -887,6 +1181,80 @@ public class EntryPoint
             if (Math.Abs(res.Slope) * dur < 0.00005) res.Slope = 0;   // < 0.05 ms over the take: leave the speed alone
             if (progress != null) progress(1.0);
             return res;
+        }
+
+        // "Lower the mic that isn't talking": per 10 ms, a mic counts as only
+        // carrying bleed when it's 8 dB+ quieter (relative to its own speech
+        // level) than the other mic while the other is talking. After 150 ms of
+        // that it fades down by duckDb over 150 ms; it opens again (with 30 ms
+        // look-ahead, 20 ms fade) as soon as its own person talks. In pauses it
+        // keeps its state, and when both people talk both stay open.
+        public static void Duck(Sig A, Sig B, double aFrom, double aTo, AlignResult r, double duckDb,
+            out double[] dA, out double[] dB)
+        {
+            const double Step = 0.01;
+            int blk = SR / 100;
+            int n = Math.Max(1, (int)((aTo - aFrom) / Step));
+            var la = new double[n]; var lb = new double[n];
+            double cMid = r.Segments == null ? r.C : 0.5 * (r.CA + r.CB);
+            for (int i = 0; i < n; i++)
+            {
+                double t = aFrom + i * Step;
+                int ai = (int)Math.Round((t - A.T0) * SR) - 2 * blk;
+                double bt = t + cMid + r.Slope * (t - aFrom);
+                int bi = (int)Math.Round((bt - B.T0) * SR) - 2 * blk;
+                la[i] = Db(A.D, ai, 5 * blk);   // 50 ms around the block
+                lb[i] = Db(B.D, bi, 5 * blk);
+            }
+            dA = DuckOne(la, lb, r.SpA, r.SpB, r.FlA, r.FlB, duckDb);
+            dB = DuckOne(lb, la, r.SpB, r.SpA, r.FlB, r.FlA, duckDb);
+        }
+
+        static double[] DuckOne(double[] me, double[] other, double spMe, double spOther, double flMe, double flOther, double duckDb)
+        {
+            int n = me.Length;
+            var target = new double[n];
+            bool ducked = false; int run = 0;
+            for (int i = 0; i < n; i++)
+            {
+                double rm = me[i] - spMe, ro = other[i] - spOther;
+                bool otherTalks = other[i] > flOther + 10 && ro > -30;
+                bool meTalks = me[i] > flMe + 10 && rm > -30;
+                bool bleed = otherTalks && rm < ro - 8;
+                if (bleed) run++; else run = 0;
+                if (!ducked && run >= 15)
+                {
+                    ducked = true;
+                    for (int k = i - 14; k < i; k++) target[k] = -duckDb;
+                }
+                else if (ducked && meTalks && !bleed)
+                {
+                    ducked = false;
+                    for (int k = Math.Max(0, i - 3); k < i; k++) target[k] = 0;   // look-ahead
+                }
+                target[i] = ducked ? -duckDb : 0;
+            }
+            // fades: down over 150 ms, up over 20 ms
+            var g = new double[n];
+            double cur = 0, down = duckDb / 15.0, up = duckDb / 2.0;
+            for (int i = 0; i < n; i++)
+            {
+                if (target[i] < cur) cur = Math.Max(target[i], cur - down);
+                else if (target[i] > cur) cur = Math.Min(target[i], cur + up);
+                g[i] = cur;
+            }
+            return g;
+        }
+
+        internal static double DuckGain(double[] db, double t0, double step, double t)
+        {
+            if (db == null) return 1.0;
+            double x = (t - t0) / step;
+            if (x <= 0) return Math.Pow(10, db[0] / 20);
+            int i = (int)x;
+            if (i >= db.Length - 1) return Math.Pow(10, db[db.Length - 1] / 20);
+            double v = db[i] + (db[i + 1] - db[i]) * (x - i);
+            return Math.Pow(10, v / 20);
         }
 
         static double Db(short[] d, int start, int len)
@@ -1230,6 +1598,7 @@ public class EntryPoint
         }
     }
 
+#if !SYNCMICS_APP
     // ===================================================================
     // UI
     // ===================================================================
@@ -1239,7 +1608,7 @@ public class EntryPoint
         var f = new Form
         {
             Text = Title, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false,
-            StartPosition = FormStartPosition.CenterScreen, ClientSize = new Size(430, 268), Font = new Font("Segoe UI", 9f)
+            StartPosition = FormStartPosition.CenterScreen, ClientSize = new Size(430, 312), Font = new Font("Segoe UI", 9f)
         };
         int y = 14;
         f.Controls.Add(new Label { Text = "Reference mic (stays put; the others are lined up to it):", Left = 12, Top = y, Width = 400 });
@@ -1261,6 +1630,14 @@ public class EntryPoint
         var chkTalk = new CheckBox { Text = "Two people, one lav each: line up the bleed per talker", Left = 12, Top = y, Width = 404, Checked = opt.PerTalker };
         f.Controls.Add(chkTalk); y += 20;
         f.Controls.Add(new Label { Text = "(only splits the event if it actually finds two talkers)", Left = 30, Top = y, Width = 380, ForeColor = SystemColors.GrayText });
+        y += 24;
+        var chkDuck = new CheckBox { Text = "Lower the mic that isn't being talked into by", Left = 12, Top = y, Width = 290, Checked = opt.Duck };
+        var nudDuck = new NumericUpDown { Left = 304, Top = y - 2, Width = 50, Minimum = 1m, Maximum = 40m, DecimalPlaces = 0 };
+        nudDuck.Value = (decimal)Math.Max(1, Math.Min(40, opt.DuckDb));
+        f.Controls.Add(chkDuck); f.Controls.Add(nudDuck);
+        f.Controls.Add(new Label { Text = "dB", Left = 358, Top = y + 2, Width = 30 });
+        y += 20;
+        f.Controls.Add(new Label { Text = "(volume envelope; both stay up when you talk at the same time)", Left = 30, Top = y, Width = 380, ForeColor = SystemColors.GrayText });
         y += 34;
         var ok = new Button { Text = "Sync", Left = 250, Top = y, Width = 80, DialogResult = DialogResult.OK };
         var cancel = new Button { Text = "Cancel", Left = 336, Top = y, Width = 80, DialogResult = DialogResult.Cancel };
@@ -1270,9 +1647,11 @@ public class EntryPoint
         refTrack = tracks[cb.SelectedIndex];
         opt.SearchSeconds = (double)nud.Value;
         opt.FixDrift = chkDrift.Checked; opt.FixPolarity = chkPol.Checked; opt.PerTalker = chkTalk.Checked;
+        opt.Duck = chkDuck.Checked; opt.DuckDb = (double)nudDuck.Value;
         return true;
     }
 
+#endif
     internal sealed class ProgressForm : Form
     {
         readonly Label main, sub;

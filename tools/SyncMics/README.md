@@ -16,13 +16,30 @@ when the two are mixed some frequencies cancel. A gap of just 1 ms already notch
 | One mic upside-down (polarity) | Turns on that event's Invert Phase. |
 | Two people, one lav each | Your voice reaches the other person's lav ~1 ms late for every 34 cm between you, and theirs reaches yours just as late, so no single offset fixes both. When it detects this, it splits the synced mic at quiet moments between turns and lines up each part to whoever is talking, so the bleed adds up instead of phasing. |
 
+| The other lav still picks you up | Optional, on by default: **lower the mic that isn't being talked into** (10 dB). A mic is only lowered when it is clearly just carrying the other person's voice; whoever is talking is never turned down, and when you both talk at once both stay up. In VEGAS this is a volume envelope on each mic track; in the app it's baked into the files. |
+
+## Audition (or any editor): the Sync Lav Mics app
+
+Start menu > **Sync Lav Mics** (or the button in the Benny's VEGAS Tools app). Drop the recorders'
+WAV files on it: the first is the reference and is left alone, every other mic is written as
+`<name> (synced).wav` next to the original, lined up with the reference from the very first sample
+(offset, drift, polarity, per-talker, and the same length as the reference). With the "lower" option
+on, the reference is also written as `<name> (ducked).wav`. In Audition's Multitrack, put the
+reference (or its ducked copy) and the synced file(s) on their own tracks at the same start time.
+
+The recorders can have started up to a minute apart (adjustable up to 10 minutes). Talker
+changes get a 20 ms crossfade, and drift is fixed by high-quality resampling, so no clicks or
+time-stretch sound. The originals are never changed.
+
 ## Install
 
-Installed by the Benny's VEGAS Tools installer to `Documents\Vegas Script Menu\Sync Lav Mics.cs`.
+Installed by the Benny's VEGAS Tools installer: the VEGAS script to `Documents\Vegas Script Menu\Sync Lav Mics.cs`,
+and the app window as a Start menu shortcut (it's part of the Benny's VEGAS Tools app, which compiles the same
+engine file).
 It reads non-WAV audio with the ffmpeg that comes with Auto Switch Multicam (or one on your PATH).
 WAV files never need it.
 
-## Use
+## Use in VEGAS
 
 1. Put each mic on its own audio track, roughly lined up (within the search range, 5 s by default).
    Two mics recorded onto the left/right of one stereo file work too, as long as each track's
@@ -43,6 +60,9 @@ been changed, but per-talker pieces are each measured on their own and short one
 - **Fix drift**: on by default. Only touches the playback rate if the drift is more than 0.05 ms
   over the take.
 - **Fix polarity**: on by default.
+- **Lower the mic that isn't being talked into**: on by default, 10 dB. In VEGAS it writes volume
+  envelope points on both mic tracks over the synced range (existing points there are replaced).
+  With more than two mic tracks, only the synced ones are lowered.
 - **Two people, one lav each**: on by default. It only splits anything if it clearly finds two
   talkers whose voices reach the mics at different delays. With both lavs on one person it
   just applies a single offset.
@@ -65,7 +85,7 @@ Settings are kept in `%APPDATA%\BennysVegasTools\SyncMics\settings.txt`.
 Tested on synthetic two-lav recordings (talkers 40-60 cm apart, 0.03-0.25 bleed, 0-50 ppm
 drift, 0-3 s offset, inverted polarity, WAV and ffmpeg reading, 4 to 40 minute takes):
 drift was found to 0.01 ppm and the timing error was under 5 microseconds at over 99% of
-points. Not yet tried inside VEGAS.
+points. The app's WAV output was checked the same way (per-talker lag under 1.5 µs, polarity restored, talker's mic never lowered, the other lowered ~90% of the time). Not yet tried inside VEGAS or on Windows.
 
 ## Known limits
 

@@ -18,7 +18,13 @@
     <UpdateRepo Condition="'$(UpdateRepo)' == ''">OWNER/REPO</UpdateRepo>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- Sync Lav Mics shares its engine with the VEGAS script; this leaves out the VEGAS-only parts. -->
+    <DefineConstants>$(DefineConstants);SYNCMICS_APP</DefineConstants>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\tools\SyncMics\script\Sync Lav Mics.cs" Link="SyncMics\SyncLavMics.cs" />
+  </ItemGroup>
 
   <ItemGroup>
     <!-- Lets the SDK build net48 on any machine (including CI) without the targeting pack installed. -->
