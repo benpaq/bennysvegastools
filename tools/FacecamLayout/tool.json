@@ -1,0 +1,7 @@
+{
+  "id": "FacecamLayout",
+  "name": "Facecam Layout",
+  "version": "1.0.0",
+  "description": "Builds the facecam + gameplay layout (corner, side split or vertical stack) for the whole project. Gameplay goes full screen wherever there is no facecam.",
+  "scripts": ["script/*.cs"]
+}

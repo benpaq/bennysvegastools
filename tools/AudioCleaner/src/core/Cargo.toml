@@ -1,0 +1,9 @@
+[package]
+name = "bclean_core"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+anyhow = "1.0.105"
+deep-filter-rt = "=0.2.0"
+ndarray = "0.17"

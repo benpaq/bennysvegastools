@@ -1,0 +1,8 @@
+[package]
+name = "bclean_cli"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+bclean_core = { version = "0.1.0", path = "../core" }
+hound = "3.5.1"

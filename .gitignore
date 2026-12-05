@@ -9,3 +9,4 @@ tools/*/helper/build/
 tools/*/helper/dist/
 .vs/
 tools/*/build/
+tools/*/src/target/

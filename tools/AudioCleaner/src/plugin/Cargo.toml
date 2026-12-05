@@ -1,0 +1,11 @@
+[package]
+name = "bclean_plugin"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+bclean_core = { path = "../core" }
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false, features = ["vst3"] }
+
+[lib]
+crate-type = ["cdylib"]

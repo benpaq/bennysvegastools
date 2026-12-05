@@ -1,0 +1,8 @@
+{
+  "id": "AudioCleaner",
+  "name": "Benny's Audio Cleaner (Adobe Audition)",
+  "version": "0.1.0",
+  "description": "VST3 effect for Audition: rebuilds mouth clicks and other short clicks from the surrounding audio, with optional AI background-noise removal.",
+  "helper": "build/dist",
+  "build": ["pwsh -NoProfile -ExecutionPolicy Bypass -File build.ps1"]
+}
