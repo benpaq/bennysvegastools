@@ -15,6 +15,8 @@ namespace BennysVegasTools
         public string Description = "";
         public List<string> Scripts = new List<string>();
         public string Folder = "";
+        /// <summary>Subfolder of Folder holding .vst3 bundles for the system VST3 folder, or null.</summary>
+        public string Vst3;
     }
 
     /// <summary>Lists installed tools by reading each &lt;InstallDir&gt;\&lt;ToolId&gt;\tool.json the installer copied.</summary>
@@ -41,6 +43,7 @@ namespace BennysVegasTools
                         Version = Str(json, "version") ?? "",
                         Description = Str(json, "description") ?? "",
                         Folder = dir,
+                        Vst3 = Str(json, "vst3"),
                     };
                     if (json.TryGetValue("scripts", out var s) && s is IEnumerable list && !(s is string))
                         tool.Scripts = list.Cast<object>().Select(o => Path.GetFileName(Convert.ToString(o))).ToList();

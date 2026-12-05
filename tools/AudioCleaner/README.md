@@ -3,17 +3,25 @@
 A VST3 effect that removes mouth clicks, lip smacks and other short clicks, plus optional
 AI background-noise removal. It ships in the Benny's VEGAS Tools installer.
 
-## One-time setup in Audition
+## Installing into Audition / Premiere
 
-The installer puts the plugin here (no admin rights needed):
+Adobe apps only look for VST3 plug-ins in the system folder `C:\Program Files\Common Files\VST3`
+(their custom plug-in folders are VST2-only, see
+[Adobe's docs](https://helpx.adobe.com/audition/using/adding-third-party-plug-ins.html)).
+That folder needs admin rights, so:
 
-    %LOCALAPPDATA%\BennysVegasTools\AudioCleaner\VST3\
+- The installer has a checkbox, **Install the Audition/Premiere audio plug-in**. Leave it ticked
+  and approve the admin prompt.
+- After an update, or if you skipped it, the Benny's VEGAS Tools app shows a blue
+  **Install plug-in** banner. Click it and approve the admin prompt.
+- Uninstalling Benny's VEGAS Tools removes it again (one more admin prompt).
 
-1. In Audition, open **Effects > Audio Plug-In Manager**.
-2. Click **Add**, and paste the folder above (type `%LOCALAPPDATA%` into the address bar to get there).
-3. Click **Scan for Plug-Ins**, then **OK**.
+Then restart Audition. If the effect doesn't show up, open **Effects > Audio Plug-In Manager**
+and click **Scan for Plug-Ins**. It appears under **Effects > Restoration** (or **Effects > VST3**)
+as **Benny's Audio Cleaner**.
 
-It then appears under **Effects > Restoration** (or **Effects > VST3**) as **Benny's Audio Cleaner**.
+A copy of the plug-in also stays in `%LOCALAPPDATA%\BennysVegasTools\AudioCleaner\VST3\`, which is
+what the app copies from.
 
 ## Using it
 

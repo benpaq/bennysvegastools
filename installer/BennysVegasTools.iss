@@ -40,6 +40,7 @@ UninstallDisplayName={#AppName}
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
+Name: "plugins"; Description: "Install the Audition/Premiere audio plug-in (asks for admin)"
 
 [Files]
 ; Companion app (built by: dotnet build app -c Release)
@@ -53,10 +54,15 @@ Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
 
 [Run]
+; Copy VST3 plug-ins into C:\Program Files\Common Files\VST3 (needs admin; the app can do it later too).
+Filename: "{app}\{#AppExe}"; Parameters: "--install-plugins"; Tasks: plugins; StatusMsg: "Installing the audio plug-in..."; Flags: waituntilterminated skipifsilent
 ; Normal install: offer to open the app on the last page.
 Filename: "{app}\{#AppExe}"; Description: "Open {#AppName}"; Flags: nowait postinstall skipifsilent
 ; Silent install (an update started from the app): reopen it automatically.
 Filename: "{app}\{#AppExe}"; Flags: nowait; Check: WizardSilent
+
+[UninstallRun]
+Filename: "{app}\{#AppExe}"; Parameters: "--uninstall-plugins"; Flags: waituntilterminated; RunOnceId: "RemovePlugins"
 
 [UninstallDelete]
 Type: dirifempty; Name: "{app}"

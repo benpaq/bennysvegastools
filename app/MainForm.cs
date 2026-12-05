@@ -13,6 +13,9 @@ namespace BennysVegasTools
         private readonly Label _bannerText = new Label();
         private readonly Button _bannerUpdate = new Button();
         private readonly LinkLabel _bannerNotes = new LinkLabel();
+        private readonly Panel _pluginBanner = new Panel();
+        private readonly Label _pluginText = new Label();
+        private readonly Button _pluginButton = new Button();
         private readonly ListView _tools = new ListView();
         private readonly Button _checkButton = new Button();
         private readonly Button _scriptFolderButton = new Button();
@@ -66,6 +69,21 @@ namespace BennysVegasTools
             _banner.Controls.Add(_bannerNotes);
             _banner.Controls.Add(_bannerUpdate);
 
+            // Plug-in banner (shown when a tool's VST3 isn't in the system folder yet, or is outdated).
+            _pluginBanner.Dock = DockStyle.Top;
+            _pluginBanner.Height = 44;
+            _pluginBanner.Padding = new Padding(10, 8, 10, 8);
+            _pluginBanner.BackColor = Color.FromArgb(222, 236, 255);
+            _pluginBanner.Visible = false;
+            _pluginButton.Text = "Install plug-in";
+            _pluginButton.AutoSize = true;
+            _pluginButton.Dock = DockStyle.Right;
+            _pluginButton.Click += (s, e) => InstallPlugins();
+            _pluginText.Dock = DockStyle.Fill;
+            _pluginText.TextAlign = ContentAlignment.MiddleLeft;
+            _pluginBanner.Controls.Add(_pluginText);
+            _pluginBanner.Controls.Add(_pluginButton);
+
             // Installed tools.
             _tools.View = View.Details;
             _tools.FullRowSelect = true;
@@ -113,6 +131,7 @@ namespace BennysVegasTools
 
             Controls.Add(body);
             Controls.Add(bottom);
+            Controls.Add(_pluginBanner);
             Controls.Add(_banner);
             Controls.Add(_status);
         }
@@ -134,6 +153,27 @@ namespace BennysVegasTools
             _tools.ShowItemToolTips = true;
             if (tools.Count == 0)
                 _tools.Items.Add(new ListViewItem(new[] { "(no tools installed yet)", "", "" }));
+
+            var stale = PluginInstaller.OutOfDate(tools);
+            _pluginBanner.Visible = stale.Count > 0;
+            if (stale.Count > 0)
+                _pluginText.Text = string.Join(", ", stale.Select(Path.GetFileNameWithoutExtension)) +
+                    " for Audition/Premiere needs installing or updating (asks for admin).";
+        }
+
+        private void InstallPlugins()
+        {
+            var stale = PluginInstaller.OutOfDate(ToolCatalog.LoadInstalled());
+            _pluginButton.Enabled = false;
+            var error = PluginInstaller.Install(stale);
+            _pluginButton.Enabled = true;
+            if (error != null)
+                MessageBox.Show(this, error, AppInfo.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            else
+                MessageBox.Show(this, "Plug-in installed to " + PluginInstaller.SystemVst3Dir +
+                    ".\n\nRestart Audition or Premiere. If it doesn't show up, open Effects > Audio Plug-In Manager and click Scan for Plug-Ins.",
+                    AppInfo.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Information);
+            LoadTools();
         }
 
         private async System.Threading.Tasks.Task CheckForUpdates(bool userAsked)

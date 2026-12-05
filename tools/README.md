@@ -36,6 +36,7 @@ Real example: [FaceTrack/tool.json](FaceTrack/tool.json)
 | `description` | no | Shown in the app's tool list. |
 | `scripts` | no | Globs (relative to the tool folder). Matching files go to `Documents\Vegas Script Menu\`, where VEGAS lists them under **Tools > Scripting**. Script file names must be unique across all tools. |
 | `helper` | no | A folder whose contents go to `%LOCALAPPDATA%\BennysVegasTools\<id>\`. A script finds it with `Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BennysVegasTools", "<id>")`. |
+| `vst3` | no | A subfolder of the installed tool folder (e.g. `"VST3"`) holding `.vst3` bundles. They're copied to `C:\Program Files\Common Files\VST3`, the only VST3 folder Adobe apps scan. That needs admin: the installer offers it as a checkbox, and the app shows an "Install plug-in" banner whenever the system copy is missing or out of date. |
 | `files` | no | Anything else: `[{"source": "glob", "dest": "{app}\\FaceTrack\\models"}]`. `dest` uses Inno Setup constants (`{app}` is `%LOCALAPPDATA%\BennysVegasTools`). |
 | `build` | no | Shell commands run inside the tool folder on the release build (Windows) before packaging, e.g. PyInstaller for a Python helper. |
 
