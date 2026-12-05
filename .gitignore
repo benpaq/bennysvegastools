@@ -8,3 +8,4 @@ build/*.spec
 tools/*/helper/build/
 tools/*/helper/dist/
 .vs/
+tools/*/build/

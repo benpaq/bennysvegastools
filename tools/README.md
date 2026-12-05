@@ -7,27 +7,27 @@ Each tool is a folder here with a `tool.json`. The installer picks up every fold
 tools/
   FaceTrack/
     tool.json
-    scripts/FaceTrack.cs        -> Documents\Vegas Script Menu\
-    scripts/FaceTrack.png       -> (optional menu icon, same name as the script)
-    helper/...                  -> source for anything the script calls
+    script/Face Track 9x16.cs   -> Documents\Vegas Script Menu\
+    helper/facetrack.py         -> built by build.ps1 into build/dist/facetrack
+    build/dist/facetrack/*      -> %LOCALAPPDATA%\BennysVegasTools\FaceTrack\
 ```
 
 ## tool.json
 
+Real example: [FaceTrack/tool.json](FaceTrack/tool.json)
+
 ```json
 {
   "id": "FaceTrack",
-  "name": "Face Track 9:16",
+  "name": "Face Track 9x16",
   "version": "1.0.0",
-  "description": "Moves the 9:16 Pan/Crop window to follow your face.",
-  "scripts": ["scripts/*.cs", "scripts/*.png"],
-  "helper": "helper/dist/facetrack",
-  "build": [
-    "python -m pip install -r helper/requirements.txt pyinstaller",
-    "python -m PyInstaller --noconfirm --distpath helper/dist --workpath helper/build helper/facetrack.spec"
-  ]
+  "description": "Moves your 9:16 Pan/Crop window to follow your face.",
+  "scripts": ["script/*.cs"],
+  "helper": "build/dist/facetrack",
+  "build": ["pwsh -NoProfile -ExecutionPolicy Bypass -File build.ps1"]
 }
 ```
+
 
 | Field | Required | What it does |
 |---|---|---|

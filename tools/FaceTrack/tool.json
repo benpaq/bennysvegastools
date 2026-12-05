@@ -1,0 +1,9 @@
+{
+  "id": "FaceTrack",
+  "name": "Face Track 9x16",
+  "version": "1.0.0",
+  "description": "Moves your 9:16 Pan/Crop window to follow your face, holding still until you clearly move.",
+  "scripts": ["script/*.cs"],
+  "helper": "build/dist/facetrack",
+  "build": ["pwsh -NoProfile -ExecutionPolicy Bypass -File build.ps1"]
+}
