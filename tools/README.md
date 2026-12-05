@@ -42,5 +42,5 @@ Real example: [FaceTrack/tool.json](FaceTrack/tool.json)
 
 Tips
 - Keep user settings out of the helper folder (use `%APPDATA%`), so updates never overwrite them.
-- Bump the tool's `version` when it changes, then tag a new release (see the main README).
+- Bump the tool's `version` when it changes. Pushing to `main` publishes a new build automatically.
 - Check your manifest locally with `python build/gen_tools_iss.py` (it lists the tools it found and stops on mistakes).

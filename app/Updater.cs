@@ -112,11 +112,14 @@ namespace BennysVegasTools
             return info;
         }
 
-        /// <summary>"v1.2.3" or "1.2" or "v1.2.3-beta" to a Version; null if it isn't one.</summary>
+        /// <summary>"build-12" (= 1.0.12), or "v1.2.3" / "1.2" / "v1.2.3-beta"; null if it isn't one.</summary>
         public static Version ParseVersion(string tag)
         {
             if (string.IsNullOrWhiteSpace(tag)) return null;
-            var s = tag.Trim().TrimStart('v', 'V');
+            var t = tag.Trim();
+            if (t.StartsWith("build-", StringComparison.OrdinalIgnoreCase))
+                return int.TryParse(t.Substring(6), out var n) ? new Version(1, 0, n) : null;
+            var s = t.TrimStart('v', 'V');
             var cut = s.IndexOfAny(new[] { '-', '+', ' ' });
             if (cut >= 0) s = s.Substring(0, cut);
             if (!s.Contains(".")) s += ".0";

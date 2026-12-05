@@ -29,7 +29,7 @@ namespace BennysVegasTools
 
         public MainForm()
         {
-            Text = AppInfo.ProductName + "  v" + AppInfo.VersionText;
+            Text = AppInfo.ProductName + "  (" + AppInfo.VersionText + ")";
             Font = new Font("Segoe UI", 9f);
             AutoScaleMode = AutoScaleMode.Dpi;
             StartPosition = FormStartPosition.CenterScreen;
@@ -200,15 +200,15 @@ namespace BennysVegasTools
                                 MessageBoxButtons.OK, MessageBoxIcon.Information);
                         break;
                     case UpdateState.UpToDate:
-                        _statusText.Text = "You're up to date (v" + AppInfo.VersionText + ").";
+                        _statusText.Text = "You're up to date (" + AppInfo.VersionText + ").";
                         if (userAsked)
-                            MessageBox.Show(this, "You have the latest version (v" + AppInfo.VersionText + ").",
+                            MessageBox.Show(this, "You have the latest version (" + AppInfo.VersionText + ").",
                                 AppInfo.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Information);
                         break;
                     case UpdateState.UpdateAvailable:
                         _pending = r.Latest;
-                        var newV = "v" + r.Latest.Version.ToString(3);
-                        _bannerText.Text = "Version " + newV + " is available. You have v" + AppInfo.VersionText + ".";
+                        var newV = AppInfo.Display(r.Latest.Version);
+                        _bannerText.Text = "Update available: " + newV + ". You have " + AppInfo.VersionText + ".";
                         _bannerNotes.Visible = !string.IsNullOrWhiteSpace(r.Latest.Notes) || !string.IsNullOrEmpty(r.Latest.PageUrl);
                         _banner.Visible = true;
                         _statusText.Text = "Update available: " + newV;
@@ -237,7 +237,7 @@ namespace BennysVegasTools
             {
                 var notes = (_pending.Notes ?? "").Trim();
                 if (notes.Length > 800) notes = notes.Substring(0, 800) + "…";
-                var msg = "Version v" + _pending.Version.ToString(3) + " is available.\n\n" +
+                var msg = "An update (" + AppInfo.Display(_pending.Version) + ") is available.\n\n" +
                           (notes.Length > 0 ? notes + "\n\n" : "") +
                           "Install it now? The app will close and reopen when it's done.";
                 if (MessageBox.Show(this, msg, AppInfo.ProductName, MessageBoxButtons.YesNo,
@@ -282,7 +282,7 @@ namespace BennysVegasTools
             if (!string.IsNullOrEmpty(_pending.PageUrl))
                 Process.Start(new ProcessStartInfo(_pending.PageUrl) { UseShellExecute = true });
             else
-                MessageBox.Show(this, _pending.Notes, "What's new in v" + _pending.Version.ToString(3));
+                MessageBox.Show(this, _pending.Notes, "What's new in " + AppInfo.Display(_pending.Version));
         }
 
         private void OpenFolder(string path)

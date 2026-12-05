@@ -22,7 +22,10 @@ namespace BennysVegasTools
             }
         }
 
-        public static string VersionText => Version.ToString(3);
+        /// <summary>Releases are numbered by build: version 1.0.N is "build N".</summary>
+        public static string Display(Version v) => v == null ? "?" : "build " + v.Build;
+
+        public static string VersionText => Display(Version);
 
         /// <summary>"owner/repo" baked in at build time by the release workflow.</summary>
         public static string UpdateRepo

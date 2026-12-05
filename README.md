@@ -21,16 +21,13 @@ tools/<ToolId>/      one folder per tool, see tools/README.md
 
 ## Publishing a release
 
-1. Bump things you changed (the tool's `version` in its `tool.json`).
-2. Commit and push to `main`.
-3. Start the release, either way works:
-   - On GitHub: **Actions > Release > Run workflow**, type the version (like `0.1.0`), click **Run workflow**.
-   - Or from git: `git tag v0.1.0` then `git push origin v0.1.0`.
-4. GitHub Actions builds the installer and creates a Release with `BennysVegasToolsSetup.exe`
-   attached (watch it in the repo's **Actions** tab, about 3 to 5 minutes).
+Nothing to click: every push to `main` builds the installer and publishes it as the latest
+GitHub Release, tagged `build-<number>` (changes to `.md` files only are skipped). Watch it in the
+repo's **Actions** tab; it takes about 10 minutes.
 
-Every copy of the app sees the new release the next time it opens. Tags with a dash (`v0.2.0-beta`) are
-published as pre-releases, which the app ignores, so you can test an installer before shipping it.
+Every copy of the app sees the new build the next time it opens, and the download button on
+downloads.armeniabot.com always points at the newest `BennysVegasToolsSetup.exe`.
+To rebuild without a code change, use **Actions > Release > Run workflow**.
 
 The app finds updates through the public GitHub API, so **the repo must be public** (or at least its
 releases must be downloadable without signing in).
@@ -40,7 +37,7 @@ releases must be downloadable without signing in).
 Install the .NET 8 SDK, Python 3 and Inno Setup 6, then:
 
 ```
-.\build\build-local.ps1 -Version 0.1.0 -Repo <you>/<repo>
+.\build\build-local.ps1 -Version 1.0.0 -Repo benpaq/bennysvegastools
 ```
 
 ## First install

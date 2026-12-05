@@ -1,25 +1,30 @@
-# Builds the installer and publishes it as a GitHub Release.
-# Two ways to start it:
-#   - push a tag like v1.2.3
-#   - Actions tab > Release > Run workflow, and type a version like 1.2.3 (the tag is created for you)
-# The companion app checks this repo's "latest release" for updates.
+# Builds the installer and publishes it as the latest GitHub Release on every push to main
+# (README-only changes are skipped). Releases are tagged build-<run number>, and the app is
+# stamped with version 1.0.<run number>, which is what its update check compares.
+# downloads.armeniabot.com and the app both pick up the newest release automatically.
 name: Release
 
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+    paths-ignore:
+      - "**.md"
   workflow_dispatch:
-    inputs:
-      version:
-        description: "Version to release, like 1.2.3 (add -beta.1 for a test release the app ignores)"
-        required: true
 
 permissions:
   contents: write
 
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
   release:
     runs-on: windows-latest
+    env:
+      BUILD: ${{ github.run_number }}
+      VERSION: 1.0.${{ github.run_number }}
+      TAG: build-${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
 
@@ -30,17 +35,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-
-      - name: Read version
-        shell: pwsh
-        env:
-          INPUT_VERSION: ${{ inputs.version }}
-        run: |
-          if ("${{ github.event_name }}" -eq "workflow_dispatch") { $v = $env:INPUT_VERSION.Trim().TrimStart('v') }
-          else { $v = "${{ github.ref_name }}".TrimStart('v') }
-          if ($v -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$') { throw "Version '$v' should look like 1.2.3 or 1.2.3-beta.1" }
-          "VERSION=$v" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          "TAG=v$v" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Build tools and generate installer file list
         run: python build/gen_tools_iss.py --build
@@ -65,7 +59,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $exe = "dist\BennysVegasToolsSetup.exe"
-          $extra = @()
-          if ($env:VERSION -like "*-*") { $extra += "--prerelease" }
-          gh release create $env:TAG $exe --target "${{ github.sha }}" --title "v$env:VERSION" --generate-notes @extra
+          gh release create $env:TAG dist\BennysVegasToolsSetup.exe --target "${{ github.sha }}" --title "Build $env:BUILD" --generate-notes --latest

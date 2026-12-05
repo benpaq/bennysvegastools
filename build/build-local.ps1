@@ -1,5 +1,5 @@
 # Build the installer on your own Windows PC (same steps as the GitHub release workflow).
-# Needs: .NET 8 SDK, Python 3, Inno Setup 6.   Usage:  .\build\build-local.ps1 -Version 0.1.0 -Repo benpaq/benny-vegas-tools
+# Needs: .NET 8 SDK, Python 3, Inno Setup 6.   Usage:  .\build\build-local.ps1 -Version 1.0.0 -Repo benpaq/bennysvegastools
 param(
   [string]$Version = "0.0.0",
   [string]$Repo = "OWNER/REPO"
