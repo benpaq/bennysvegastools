@@ -1,0 +1,9 @@
+{
+  "id": "AutoSwitchMulticam",
+  "name": "Auto Switch Multicam",
+  "version": "1.2.0",
+  "description": "Cuts your multicam track to whoever is talking, and goes split screen when people talk over each other.",
+  "scripts": ["script/*.cs"],
+  "helper": "build/dist",
+  "build": ["pwsh -NoProfile -ExecutionPolicy Bypass -File build.ps1"]
+}

@@ -1,0 +1,7 @@
+{
+  "id": "AutoCaptions",
+  "name": "Auto Captions",
+  "version": "1.1.0",
+  "description": "Transcribes a track offline with Whisper and adds timed, line-broken Titles & Text captions (or an .srt).",
+  "scripts": ["script/*.cs"]
+}
