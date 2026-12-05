@@ -1,0 +1,7 @@
+{
+  "id": "SyncMics",
+  "name": "Sync Lav Mics",
+  "version": "1.0.0",
+  "description": "Lines up two lav mics to the sample (offset, clock drift, polarity, bleed between two talkers) and can lower whichever mic is not being talked into. VEGAS script, plus Start menu > Sync Lav Mics for Audition (writes synced WAVs).",
+  "scripts": ["script/*.cs"]
+}

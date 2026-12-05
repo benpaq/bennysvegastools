@@ -19,6 +19,7 @@ namespace BennysVegasTools
         private readonly ListView _tools = new ListView();
         private readonly Button _checkButton = new Button();
         private readonly Button _scriptFolderButton = new Button();
+        private readonly Button _syncMicsButton = new Button();
         private readonly Label _hint = new Label();
         private readonly StatusStrip _status = new StatusStrip();
         private readonly ToolStripStatusLabel _statusText = new ToolStripStatusLabel();
@@ -110,6 +111,10 @@ namespace BennysVegasTools
             _scriptFolderButton.AutoSize = true;
             _scriptFolderButton.Click += (s, e) => OpenFolder(AppInfo.ScriptMenuDir);
 
+            _syncMicsButton.Text = "Sync lav mics (WAV, for Audition)...";
+            _syncMicsButton.AutoSize = true;
+            _syncMicsButton.Click += (s, e) => new SyncMicsForm().Show(this);
+
             _hint.AutoSize = true;
             _hint.Padding = new Padding(8, 7, 0, 0);
             _hint.ForeColor = SystemColors.GrayText;
@@ -117,6 +122,7 @@ namespace BennysVegasTools
 
             bottom.Controls.Add(_checkButton);
             bottom.Controls.Add(_scriptFolderButton);
+            bottom.Controls.Add(_syncMicsButton);
             bottom.Controls.Add(_hint);
 
             _progress.Visible = false;

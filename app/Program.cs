@@ -22,6 +22,15 @@ namespace BennysVegasTools
                 return error == null ? 0 : 1;
             }
 
+            // Start menu shortcut "Sync Lav Mics" opens just that window.
+            if (args.Length > 0 && args[0] == "--sync-mics")
+            {
+                Application.EnableVisualStyles();
+                Application.SetCompatibleTextRenderingDefault(false);
+                Application.Run(new SyncMicsForm());
+                return 0;
+            }
+
             // One window at a time: a second launch just exits.
             using (var mutex = new Mutex(true, "BennysVegasTools.App", out var first))
             {
