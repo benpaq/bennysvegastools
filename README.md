@@ -23,11 +23,9 @@ tools/<ToolId>/      one folder per tool, see tools/README.md
 
 1. Bump things you changed (the tool's `version` in its `tool.json`).
 2. Commit and push to `main`.
-3. Tag and push the tag:
-   ```
-   git tag v0.1.0
-   git push origin v0.1.0
-   ```
+3. Start the release, either way works:
+   - On GitHub: **Actions > Release > Run workflow**, type the version (like `0.1.0`), click **Run workflow**.
+   - Or from git: `git tag v0.1.0` then `git push origin v0.1.0`.
 4. GitHub Actions builds the installer and creates a Release with `BennysVegasToolsSetup-0.1.0.exe`
    attached (watch it in the repo's **Actions** tab, about 3 to 5 minutes).
 
