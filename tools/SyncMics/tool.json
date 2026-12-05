@@ -1,0 +1,7 @@
+{
+  "id": "SyncMics",
+  "name": "Sync Lav Mics",
+  "version": "1.0.0",
+  "description": "Lines up two lav mics to the sample (offset, clock drift, polarity, and bleed between two talkers) so they don't sound phasey together.",
+  "scripts": ["script/*.cs"]
+}
