@@ -1,0 +1,7 @@
+{
+  "id": "_template",
+  "name": "Example tool",
+  "version": "1.0.0",
+  "description": "Copy this folder to start a new tool. Folders starting with _ are not installed.",
+  "scripts": ["scripts/*.cs"]
+}

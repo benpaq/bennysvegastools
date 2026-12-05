@@ -1,0 +1,10 @@
+bin/
+obj/
+dist/
+installer/tools.generated.iss
+__pycache__/
+*.pyc
+build/*.spec
+tools/*/helper/build/
+tools/*/helper/dist/
+.vs/

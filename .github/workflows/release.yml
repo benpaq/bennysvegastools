@@ -1,0 +1,58 @@
+# Builds the installer and publishes it as a GitHub Release whenever a tag like v1.2.3 is pushed.
+# The companion app checks this repo's "latest release" for updates.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Read version from tag
+        shell: pwsh
+        run: |
+          $v = "${{ github.ref_name }}".TrimStart('v')
+          "VERSION=$v" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Build tools and generate installer file list
+        run: python build/gen_tools_iss.py --build
+
+      - name: Build companion app
+        run: dotnet build app/BennysVegasTools.csproj -c Release "-p:Version=$env:VERSION" "-p:UpdateRepo=${{ github.repository }}" "-p:IncludeSourceRevisionInInformationalVersion=false"
+
+      - name: Install Inno Setup if missing
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$env:VERSION" installer\BennysVegasTools.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $exe = "dist\BennysVegasToolsSetup-$env:VERSION.exe"
+          $extra = @()
+          if ($env:VERSION -like "*-*") { $extra += "--prerelease" }
+          gh release create "${{ github.ref_name }}" $exe --title "v$env:VERSION" --generate-notes @extra

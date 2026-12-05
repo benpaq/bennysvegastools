@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Companion app for Benny's VEGAS Tools.
+    Targets .NET Framework 4.8, which ships with Windows 10/11, so users need no extra runtime.
+    The release workflow passes -p:Version=<tag> and -p:UpdateRepo=<owner/repo>.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>BennysVegasTools</AssemblyName>
+    <RootNamespace>BennysVegasTools</RootNamespace>
+    <Product>Benny's VEGAS Tools</Product>
+    <Company>benpaq</Company>
+    <Version Condition="'$(Version)' == ''">0.0.0</Version>
+    <UpdateRepo Condition="'$(UpdateRepo)' == ''">OWNER/REPO</UpdateRepo>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Lets the SDK build net48 on any machine (including CI) without the targeting pack installed. -->
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <Reference Include="System.Net.Http" />
+    <Reference Include="System.Web.Extensions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Baked into the exe so the app knows which GitHub repo to check for updates. -->
+    <AssemblyMetadata Include="UpdateRepo" Value="$(UpdateRepo)" />
+  </ItemGroup>
+
+</Project>
